@@ -1,3 +1,9 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+?>
 <div class="pcafe_header">
     <div class="pcafe_container">
         <div class="pcafe_header_content">

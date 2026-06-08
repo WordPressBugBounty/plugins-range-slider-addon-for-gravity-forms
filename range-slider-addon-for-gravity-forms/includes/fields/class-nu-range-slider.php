@@ -1,5 +1,7 @@
 <?php
-
+if (!defined('ABSPATH')) {
+	exit;
+}
 GFForms::include_addon_framework();
 
 class GFRangeSliderAddOn extends GFAddOn {

@@ -1,3 +1,9 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+?>
 <div id="introduction" class="content-introduction active tab_item">
     <section class="section_full background_free full_width">
         <div class="col_description">

@@ -55,7 +55,7 @@ class GF_Range_Slider_Menu {
         global $current_screen;
 
         if (! empty($current_screen->id) && strpos($current_screen->id, 'range-slider-for-gravity-forms') !== false) {
-            $url  = 'https://wordpress.org/support/plugin/range-slider-addon-for-gravity-forms/reviews/?filter=5#new-post';
+            $url  = 'https://wordpress.org/support/plugin/range-slider-addon-for-gravity-forms/reviews/?#new-post';
             $text = sprintf(
                 wp_kses(
                     /* translators: $1$s - WPForms plugin name; $2$s - WP.org review link; $3$s - WP.org review link. */
@@ -124,7 +124,7 @@ class GF_Range_Slider_Menu {
             </p>
             <ul style="margin-bottom: 5px">
                 <li style="display: inline-block">
-                    <a style="padding: 5px 5px 5px 0; text-decoration: none;" target="_blank" href="<?php echo esc_url('https://wordpress.org/support/plugin/range-slider-addon-for-gravity-forms/reviews/?filter=5#new-post') ?>">
+                    <a style="padding: 5px 5px 5px 0; text-decoration: none;" target="_blank" href="<?php echo esc_url('https://wordpress.org/support/plugin/range-slider-addon-for-gravity-forms/reviews/?#new-post') ?>">
                         <span class="dashicons dashicons-external"></span><?php esc_html_e(' Ok, you deserve it!', 'range-slider-addon-for-gravity-forms') ?>
                     </a>
                 </li>

@@ -1,3 +1,9 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+?>
 <div id="usage" class="content-usage tab_item">
     <div class="content_heading">
         <h2><?php esc_html_e('Basic Usage', 'range-slider-addon-for-gravity-forms'); ?></h2>
