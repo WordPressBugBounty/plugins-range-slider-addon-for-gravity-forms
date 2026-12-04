@@ -49,9 +49,9 @@ class GF_Field_NURSlider extends GF_Field {
         $class         = $this->type . ' ' . $size . $class_suffix;
         $invalid_attribute  = $this->failed_validation ? 'aria-invalid="true"' : 'aria-invalid="false"';
 
-        $min        = isset($this->rangeValueMin) && '' != $this->rangeValueMin ? $this->rangeValueMin : 1;
-        $max        = isset($this->rangeValueMax) && '' != $this->rangeValueMax ? $this->rangeValueMax : 100;
-        $prefix     = isset($this->valuePrefixGField) && '' != $this->valuePrefixGField ? $this->valuePrefixGField : "$";
+        $min        = isset($this->rangeValueMin) && is_numeric($this->rangeValueMin) ? (float) $this->rangeValueMin : 1;
+        $max        = isset($this->rangeValueMax) && is_numeric($this->rangeValueMax) ? (float) $this->rangeValueMax : 100;
+        $prefix     = isset($this->valuePrefixGField) && '' != $this->valuePrefixGField ? self::gfrs_sanitize_prefix($this->valuePrefixGField) : "$";
         $showValue  = isset($this->showValueGField) && '' != $this->showValueGField ? $this->showValueGField : "";
         $step       = isset($this->rangeValueStep) && '' != $this->rangeValueStep ? $this->rangeValueStep : 1;
 
@@ -63,7 +63,7 @@ class GF_Field_NURSlider extends GF_Field {
 
         $input .= '<div id="gfrs_rangeslider_' . $id . '"></div>';
 
-        $input .= '<input type="hidden" name="input_' . $id . '" id="' . $field_id . '" value="' . esc_attr($value) . '" class="' . $class . '" ' . $invalid_attribute . ' />';
+        $input .= '<input type="hidden" name="input_' . $id . '" id="' . $field_id . '" value="' . esc_attr($value) . '" class="' . esc_attr($class) . '" ' . $invalid_attribute . ' />';
 
         $input .= '</div>';
 
@@ -75,6 +75,13 @@ class GF_Field_NURSlider extends GF_Field {
     }
 
     public function gfrs_admin_script($id, $min, $max, $prefix, $showValue, $step) {
+
+        // Force the slider configuration into safe primitives before it reaches the inline script.
+        $id      = absint($id);
+        $min     = (float) $min;
+        $max     = (float) $max;
+        $step    = (float) $step;
+        $prefix  = wp_json_encode((string) $prefix, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
         $script = "
             function gfrs_range_slider_init_$id(){
@@ -93,11 +100,11 @@ class GF_Field_NURSlider extends GF_Field {
                     format: wNumb({
                         decimals: 0,
                         thousand: ',',
-                        prefix: '$prefix'
+                        prefix: $prefix
                     })
                 };
 
-                if( $step != '' ) {
+                if( $step > 0 ) {
                     options.step = $step;
                 } else {
                     options.step = 1;
@@ -113,12 +120,58 @@ class GF_Field_NURSlider extends GF_Field {
 
 
     public function get_value_merge_tag($value, $input_id, $entry, $form, $modifier, $raw_value, $url_encode, $esc_html, $format, $nl2br) {
-        return GFCommon::format_number($value, $this->numberFormat);
+        $source  = ! rgblank($raw_value) ? $raw_value : $value;
+        $cleaned = $this->gfrs_clean_slider_value($source);
+
+        // Calculations read this merge tag with :price / :value and strip every
+        // non-numeric character, so a prefix such as "Rs." would corrupt the
+        // number. Those modifiers (and :numeric) always get the plain number.
+        $modifiers = array_map('trim', explode(',', strtolower((string) $modifier)));
+        if (array_intersect($modifiers, array('price', 'value', 'numeric'))) {
+            return GFCommon::format_number($cleaned, $this->numberFormat);
+        }
+
+        $display = $this->gfrs_format_display_value($cleaned);
+
+        if ($url_encode) {
+            return urlencode($display);
+        }
+
+        return ($esc_html || 'html' === $format) ? esc_html($display) : $display;
+    }
+
+    /**
+     * Builds the value shown to people: the prefix plus the number with a
+     * thousands separator, matching what the slider showed on the form.
+     *
+     * The result is NOT escaped; callers escape it for their context.
+     *
+     * @param string $number A cleaned numeric value.
+     *
+     * @return string
+     */
+    public function gfrs_format_display_value($number) {
+        if (rgblank($number)) {
+            return '';
+        }
+
+        $number_format = $this->numberFormat ? $this->numberFormat : 'decimal_dot';
+        $formatted     = GFCommon::format_number($number, $number_format, '', true);
+
+        // A currency format already adds its own symbol.
+        if ('currency' === $number_format) {
+            return $formatted;
+        }
+
+        return self::gfrs_sanitize_prefix($this->valuePrefixGField) . $formatted;
     }
 
     public function get_value_submission($field_values, $get_from_post_global_var = true) {
 
         $value = $this->get_input_value_submission('input_' . $this->id, $this->inputName, $field_values, $get_from_post_global_var);
+
+        // Only allow numeric data through so injected markup can never reach the stored entry.
+        $value = $this->gfrs_clean_slider_value($value);
 
         if ($this->numberFormat == 'currency') {
             require_once(GFCommon::get_base_path() . '/currency.php');
@@ -150,22 +203,117 @@ class GF_Field_NURSlider extends GF_Field {
     }
 
     public function get_value_save_entry($value, $form, $input_name, $lead_id, $lead) {
-        return $value;
+        // Never persist anything other than a plain number.
+        return $this->gfrs_clean_slider_value($value);
     }
 
+    /**
+	 * Reduces any submitted value to a plain number, dropping everything else
+	 * (markup, script, quotes) in the process.
+	 *
+	 * @param string|array $value The raw submitted value.
+	 *
+	 * @return string
+	 */
+	public function gfrs_clean_slider_value( $value ) {
+		if ( is_array( $value ) ) {
+			$value = rgar( $value, 0 );
+		}
+
+		if ( rgblank( $value ) ) {
+			return $value;
+		}
+
+		$cleaned = GFCommon::clean_number( $value, 'decimal_dot' );
+
+		return is_numeric( $cleaned ) ? $cleaned : '';
+	}
+
+
+    /**
+     * Sanitizes the custom slider settings when the form is saved.
+     *
+     * Gravity Forms only sanitizes the core field properties, so the custom
+     * properties added by this field must be cleaned here.
+     */
+    public function sanitize_settings() {
+        parent::sanitize_settings();
+
+        foreach (array('rangeValueMin', 'rangeValueMax', 'rangeValueStep', 'rangeDValueGField') as $prop) {
+            if (isset($this->$prop)) {
+                $this->$prop = self::gfrs_sanitize_number_setting($this->$prop);
+            }
+        }
+
+        if (isset($this->showValueGField)) {
+            $this->showValueGField = 'show' === $this->showValueGField ? 'show' : '';
+        }
+
+        if (isset($this->valuePrefixGField)) {
+            $this->valuePrefixGField = self::gfrs_sanitize_prefix($this->valuePrefixGField);
+        }
+    }
+
+    /**
+     * Returns the value when it is numeric, otherwise an empty string.
+     *
+     * @param mixed $value Setting value.
+     *
+     * @return string
+     */
+    public static function gfrs_sanitize_number_setting($value) {
+        return is_scalar($value) && is_numeric($value) ? (string) $value : '';
+    }
+
+    /**
+     * Reduces the prefix to plain text. Spaces are kept because a prefix
+     * such as "$ " is a valid choice.
+     *
+     * @param mixed $prefix Prefix setting value.
+     *
+     * @return string
+     */
+    public static function gfrs_sanitize_prefix($prefix) {
+        if (! is_scalar($prefix)) {
+            return '';
+        }
+
+        $prefix = wp_check_invalid_utf8((string) $prefix);
+
+        // wp_strip_all_tags() trims the result, so remember the outer spaces first.
+        $leading  = strlen($prefix) - strlen(ltrim($prefix, ' '));
+        $trailing = strlen($prefix) - strlen(rtrim($prefix, ' '));
+
+        $clean = str_replace(array('<', '>'), '', wp_strip_all_tags($prefix));
+
+        if ('' === trim($clean)) {
+            // Nothing visible is left (e.g. the prefix was only markup or spaces).
+            return '' === trim($prefix) ? $prefix : '';
+        }
+
+        return str_repeat(' ', $leading) . $clean . str_repeat(' ', $trailing);
+    }
 
     public function is_value_submission_array() {
         return false;
     }
 
+    /**
+     * Entry detail page and the {all_fields} merge tag in notifications.
+     */
     public function get_value_entry_detail($value, $currency = '', $use_text = false, $format = 'html', $media = 'screen') {
 
-        return GFCommon::format_number($value, $this->numberFormat);
+        // Clean first so entries saved before the hardening can no longer inject markup.
+        $display = $this->gfrs_format_display_value($this->gfrs_clean_slider_value($value));
+
+        // Plain-text notifications must not contain HTML entities.
+        return 'text' === $format ? $display : esc_html($display);
     }
 
     public function get_value_entry_list($value, $entry, $field_id, $columns, $form) {
 
-        return GFCommon::format_number($value, $this->numberFormat);
+        // Clean first so entries saved before the hardening can no longer inject markup.
+        return esc_html($this->gfrs_format_display_value($this->gfrs_clean_slider_value($value)));
     }
 }
 

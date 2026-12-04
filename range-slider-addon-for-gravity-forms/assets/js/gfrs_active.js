@@ -2,6 +2,15 @@
 
 var $j = jQuery.noConflict();
 
+function gfrsEscapeHtml(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 $j(document).bind("gform_post_render", function (event, form_id) {
     var rangeData = window["gfrsData_" + form_id];
 
@@ -20,6 +29,8 @@ $j(document).bind("gform_post_render", function (event, form_id) {
             var start = [ inputId.val() ];
             var slider = document.getElementById(`gfrs_rangeslider_${value['id']}`);
 
+            var prefix = String(value['valuePrefixGField'] || '');
+
             var options = {
                 start: start,
                 connect: 'lower',
@@ -30,17 +41,18 @@ $j(document).bind("gform_post_render", function (event, form_id) {
                 format: wNumb({
                     decimals: 0,
                     thousand: ',',
-                    prefix: value['valuePrefixGField']
-                }),
-                tooltips: [ wNumb({
-                    decimals: 0,
-                    thousand: ',',
-                    prefix: value['valuePrefixGField']
-                })],
+                    prefix: prefix
+                })
             }
 
+            // noUiSlider writes tooltips with innerHTML, so the tooltip gets an
+            // HTML-escaped prefix. The hidden input keeps the plain one.
             if( value['showValueGField'] != "" ) {
-                options.tooltips = true;
+                options.tooltips = [ wNumb({
+                    decimals: 0,
+                    thousand: ',',
+                    prefix: gfrsEscapeHtml(prefix)
+                }) ];
             } else {
                 options.tooltips = false;
             }

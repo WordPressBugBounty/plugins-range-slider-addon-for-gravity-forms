@@ -270,8 +270,16 @@ class GFRangeSliderAddOn extends GFAddOn {
 
 		foreach ($form['fields'] as $field) {
 			if ($field->type === "nurslider") {
-				$form = (array) GFFormsModel::get_form_meta($field->formId);
-				$fields_data[] = json_encode(GFFormsModel::get_field($form, $field->id));
+				// Send only what the slider needs, cleaned again so settings saved
+				// before sanitization was added cannot inject markup.
+				$fields_data[] = wp_json_encode(array(
+					'id'                => absint($field->id),
+					'rangeValueMin'     => GF_Field_NURSlider::gfrs_sanitize_number_setting($field->rangeValueMin),
+					'rangeValueMax'     => GF_Field_NURSlider::gfrs_sanitize_number_setting($field->rangeValueMax),
+					'rangeValueStep'    => GF_Field_NURSlider::gfrs_sanitize_number_setting($field->rangeValueStep),
+					'showValueGField'   => 'show' === $field->showValueGField ? 'show' : '',
+					'valuePrefixGField' => GF_Field_NURSlider::gfrs_sanitize_prefix($field->valuePrefixGField),
+				));
 			}
 		}
 

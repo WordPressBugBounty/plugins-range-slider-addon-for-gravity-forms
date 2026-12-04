@@ -186,6 +186,10 @@ class GF_Range_Slider_Menu {
     public function rs_review_dismiss() {
         check_ajax_referer('gfrs_review_nonce', 'nonce');
 
+        if (! current_user_can('manage_options')) {
+            wp_die();
+        }
+
         $status = '';
         if (isset($_POST['status'])) {
             $status = sanitize_text_field(wp_unslash($_POST['status']));
@@ -208,7 +212,13 @@ class GF_Range_Slider_Menu {
             $show = true;
         }
 
-        if (isset($_GET['show_notices'])) {
+        // Resetting the notice changes stored state, so it needs a valid nonce.
+        // Build the link with: wp_nonce_url( add_query_arg( 'show_notices', 1 ), 'gfrs_show_notices' ).
+        if (
+            isset($_GET['show_notices'], $_GET['_wpnonce'])
+            && current_user_can('install_plugins')
+            && wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'])), 'gfrs_show_notices')
+        ) {
             delete_transient('gfrs_upgrade_notice');
             $show = true;
         }
@@ -224,7 +234,7 @@ class GF_Range_Slider_Menu {
             if ($show && false == get_transient('gfrs_upgrade_notice') && current_user_can('install_plugins')) {
             ?>
 
-                <div id="gfrs_upgrade_notice" class="gfrs_upgrade_notice notice is-dismissible">
+                <div id="gfrs_upgrade_notice" class="gfrs_upgrade_notice notice is-dismissible" data-nonce="<?php echo esc_attr(wp_create_nonce('gfrs_upgrade_notice_nonce')); ?>">
                     <div class="notice_container">
                         <div class="notice_wrap">
                             <div class="rda_img">
@@ -322,6 +332,7 @@ class GF_Range_Slider_Menu {
                                 data: {
                                     action: 'upgrade_notice_dismiss',
                                     notice_id: notice_id,
+                                    nonce: $('#gfrs_upgrade_notice').attr('data-nonce'),
                                 },
                             });
                         });
@@ -334,14 +345,23 @@ class GF_Range_Slider_Menu {
     }
 
     public function upgrade_notice_dismiss() {
-        $notice_id = isset($_POST['notice_id']) ? sanitize_key($_POST['notice_id']) : '';
-        $repeat_notice_after = 60 * 60 * 24 * 7;
-        if (!empty($notice_id)) {
-            if (!empty($repeat_notice_after)) {
-                set_transient($notice_id, true, $repeat_notice_after);
-                wp_send_json_success();
-            }
+        check_ajax_referer('gfrs_upgrade_notice_nonce', 'nonce');
+
+        if (! current_user_can('install_plugins')) {
+            wp_send_json_error();
         }
+
+        $notice_id = isset($_POST['notice_id']) ? sanitize_key(wp_unslash($_POST['notice_id'])) : '';
+
+        // Only this plugin's own notice can be dismissed. Never let the request
+        // choose an arbitrary transient name.
+        $allowed_notices = array('gfrs_upgrade_notice');
+        if (! in_array($notice_id, $allowed_notices, true)) {
+            wp_send_json_error(null, 400);
+        }
+
+        set_transient($notice_id, true, WEEK_IN_SECONDS);
+        wp_send_json_success();
     }
 
     public function is_active_gravityforms() {
@@ -353,6 +373,11 @@ class GF_Range_Slider_Menu {
 
     public function gfrs_offer_notice_dismiss() {
         check_ajax_referer('gfrs_offer_dismiss_nonce', 'nonce');
+
+        if (! current_user_can('manage_options')) {
+            wp_send_json_error();
+        }
+
         set_transient('gfrs_offer_notice_arrived', true, 3 * DAY_IN_SECONDS);
         wp_send_json_success();
     }
